@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lực Hấp Dẫn & Thủy Triều</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #030610;
+            color: #f1f5f9;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* Tùy chỉnh thanh trượt gọn gàng */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 5px;
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 999px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            margin-top: -5.5px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+            background: #7dd3fc;
+        }
+        .floating-bar {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7);
+        }
+    </style>
+</head>
+<body class="w-screen h-screen relative">
+
+    <!-- Vùng hiển thị mô phỏng toàn màn hình -->
+    <canvas id="simCanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+    <!-- Tiêu đề góc trên tối giản -->
+    <div class="absolute top-4 left-4 sm:top-6 sm:left-6 pointer-events-none">
+        <h1 class="text-base sm:text-xl font-bold tracking-tight text-white/95">
+            Lực Hấp Dẫn & Thủy Triều
+        </h1>
+        <p class="text-xs text-slate-400 mt-0.5">
+            Kéo Mặt Trăng quanh quỹ đạo hoặc dùng thanh điều khiển bên dưới
+        </p>
+    </div>
+
+    <!-- Thanh điều khiển nổi (Floating Control Bar) ở dưới cùng -->
+    <div class="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 w-[94%] max-w-3xl z-20">
+        <div class="floating-bar rounded-2xl px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            
+            <!-- Nhóm nút Play/Pause & Bật/Tắt Vector -->
+            <div class="flex items-center justify-between sm:justify-start w-full sm:w-auto gap-2.5">
+                <button id="btn-play" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition active:scale-95 shadow-lg shadow-sky-500/20">
+                    <span id="play-icon">⏸</span>
+                    <span id="play-text">Tạm dừng</span>
+                </button>
+
+                <button id="btn-vectors" class="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:bg-amber-500/30 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 transition active:scale-95">
+                    <span>➔</span>
+                    <span>Lực hấp dẫn: <strong id="vector-state">Bật</strong></span>
+                </button>
+            </div>
+
+            <!-- Nhóm thanh trượt tương tác -->
+            <div class="grid grid-cols-2 gap-4 sm:gap-6 w-full sm:flex-1">
+                <!-- Thanh trượt Tốc độ quay -->
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-slate-300 font-medium">Tốc độ quay</span>
+                        <span id="label-speed" class="font-mono text-sky-400 font-semibold">1.0x</span>
+                    </div>
+                    <input id="slider-speed" type="range" min="0" max="3" step="0.1" value="1" class="w-full">
+                </div>
+
+                <!-- Thanh trượt Khoảng cách Mặt Trăng -->
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-slate-300 font-medium">Khoảng cách</span>
+                        <span id="label-dist" class="font-mono text-emerald-400 font-semibold">Trung bình</span>
+                    </div>
+                    <input id="slider-dist" type="range" min="150" max="260" step="1" value="200" class="w-full">
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Phần tử điều khiển
+        const btnPlay = document.getElementById('btn-play');
+        const playIcon = document.getElementById('play-icon');
+        const playText = document.getElementById('play-text');
+        const btnVectors = document.getElementById('btn-vectors');
+        const vectorState = document.getElementById('vector-state');
+        const sliderSpeed = document.getElementById('slider-speed');
+        const labelSpeed = document.getElementById('label-speed');
+        const sliderDist = document.getElementById('slider-dist');
+        const labelDist = document.getElementById('label-dist');
+
+        // Trạng thái cốt lõi của mô phỏng
+        const state = {
+            isPlaying: true,
+            speed: 1.0,
+            earthAngle: 0,
+            moonAngle: -0.35,      // Góc vị trí Mặt Trăng (radian)
+            moonDist: 200,         // Khoảng cách chuẩn hóa từ Trái Đất đến Mặt Trăng
+            showVectors: true,
+            isDragging: false,
+            stars: []
+        };
+
+        // Tạo nền sao vũ trụ tĩnh nhẹ nhàng
+        function initStars() {
+            state.stars = Array.from({ length: 110 }, () => ({
+                x: Math.random(),
+                y: Math.random(),
+                r: Math.random() * 1.4 + 0.4,
+                alpha: Math.random() * 0.55 + 0.15
+            }));
+        }
+
+        // Điều chỉnh kích thước Canvas theo màn hình
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        // Sự kiện nút Play / Pause
+        btnPlay.addEventListener('click', () => {
+            state.isPlaying = !state.isPlaying;
+            playIcon.textContent = state.isPlaying ? '⏸' : '▶️';
+            playText.textContent = state.isPlaying ? 'Tạm dừng' : 'Tiếp tục';
+        });
+
+        // Sự kiện bật/tắt Vector lực hấp dẫn
+        btnVectors.addEventListener('click', () => {
+            state.showVectors = !state.showVectors;
+            vectorState.textContent = state.showVectors ? 'Bật' : 'Tắt';
+            if (state.showVectors) {
+                btnVectors.className = 'flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:bg-amber-500/30 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 transition active:scale-95';
+            } else {
+                btnVectors.className = 'flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-400 hover:bg-slate-800 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 transition active:scale-95';
+            }
+        });
+
+        // Thanh trượt tốc độ
+        sliderSpeed.addEventListener('input', (e) => {
+            state.speed = parseFloat(e.target.value);
+            labelSpeed.textContent = state.speed.toFixed(1) + 'x';
+        });
+
+        // Thanh trượt khoảng cách Mặt Trăng
+        sliderDist.addEventListener('input', (e) => {
+            state.moonDist = parseFloat(e.target.value);
+            if (state.moonDist < 180) {
+                labelDist.textContent = 'Gần (Lực mạnh)';
+                labelDist.className = 'font-mono text-rose-400 font-semibold';
+            } else if (state.moonDist > 225) {
+                labelDist.textContent = 'Xa (Lực yếu)';
+                labelDist.className = 'font-mono text-slate-400 font-semibold';
+            } else {
+                labelDist.textContent = 'Trung bình';
+                labelDist.className = 'font-mono text-emerald-400 font-semibold';
+            }
+        });
+
+        // Tương tác kéo Mặt Trăng bằng chuột / cảm ứng
+        function getLayoutMetrics() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const cx = w * 0.5;
+            const cy = h * 0.46; // Đẩy tâm lên nhẹ để chừa không gian cho thanh điều khiển dưới
+            const scale = Math.min(w, h) / 620;
+            return {
+                w, h, cx, cy,
+                earthR: Math.max(36, 54 * scale),
+                orbitR: state.moonDist * scale,
+                moonR: Math.max(13, 18 * scale)
+            };
+        }
+
+        function getPointerPos(e) {
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX, y: clientY };
+        }
+
+        function onPointerDown(e) {
+            const pos = getPointerPos(e);
+            const { cx, cy, orbitR, moonR } = getLayoutMetrics();
+            const mx = cx + Math.cos(state.moonAngle) * orbitR;
+            const my = cy + Math.sin(state.moonAngle) * orbitR;
+
+            if (Math.hypot(pos.x - mx, pos.y - my) <= moonR + 28) {
+                state.isDragging = true;
+            }
+        }
+
+        function onPointerMove(e) {
+            if (!state.isDragging) return;
+            if (e.cancelable) e.preventDefault();
+            const pos = getPointerPos(e);
+            const { cx, cy } = getLayoutMetrics();
+            state.moonAngle = Math.atan2(pos.y - cy, pos.x - cx);
+        }
+
+        function onPointerUp() {
+            state.isDragging = false;
+        }
+
+        canvas.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+        canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+        window.addEventListener('touchmove', onPointerMove, { passive: false });
+        window.addEventListener('touchend', onPointerUp);
+
+        // Vẽ mũi tên vector lực hấp dẫn
+        function drawVectorArrow(x1, y1, x2, y2, color, width = 2.2) {
+            const headLen = 7;
+            const angle = Math.atan2(y2 - y1, x2 - x1);
+
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = width;
+            ctx.lineCap = 'round';
+
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Vẽ khối nước Elip thủy triều & Nhãn Triều cao / Triều thấp
+        function drawTidalWater(cx, cy, earthR, moonAngle, gravityStrength) {
+            const stretch = 22 * gravityStrength;
+            const squeeze = 10 * gravityStrength;
+
+            const rx = earthR + 12 + stretch; // Bán trục lớn (Triều cao)
+            const ry = Math.max(earthR + 4, earthR + 12 - squeeze); // Bán trục nhỏ (Triều thấp)
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(moonAngle);
+
+            // Lớp nước đại dương biến dạng hình elip
+            const waterGrad = ctx.createRadialGradient(0, 0, earthR * 0.95, 0, 0, rx * 1.05);
+            waterGrad.addColorStop(0, 'rgba(14, 165, 233, 0.25)');
+            waterGrad.addColorStop(0.75, 'rgba(56, 189, 248, 0.45)');
+            waterGrad.addColorStop(1, 'rgba(125, 211, 252, 0.18)');
+
+            ctx.fillStyle = waterGrad;
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+            ctx.lineWidth = 2;
+
+            ctx.beginPath();
+            ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Đường tròn nét đứt mực nước trung bình
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(0, 0, earthR + 12, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.restore();
+
+            // Vẽ nhãn chữ ngang dễ đọc (không bị lộn ngược khi xoay)
+            const drawTag = (text, angle, dist, color) => {
+                const tx = cx + Math.cos(angle) * dist;
+                const ty = cy + Math.sin(angle) * dist;
+                ctx.save();
+                ctx.font = '600 12px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = color;
+                ctx.fillText(text, tx, ty);
+                ctx.restore();
+            };
+
+            drawTag('Triều cao', moonAngle, rx + 32, '#7dd3fc');
+            drawTag('Triều cao', moonAngle + Math.PI, rx + 32, '#7dd3fc');
+            drawTag('Triều thấp', moonAngle + Math.PI / 2, ry + 22, '#94a3b8');
+            drawTag('Triều thấp', moonAngle - Math.PI / 2, ry + 22, '#94a3b8');
+        }
+
+        // Vẽ Trái Đất tự quay
+        function drawEarth(cx, cy, r, angle) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(angle);
+
+            // Đại dương nền
+            const oceanGrad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+            oceanGrad.addColorStop(0, '#3b82f6');
+            oceanGrad.addColorStop(0.7, '#1d4ed8');
+            oceanGrad.addColorStop(1, '#1e3a8a');
+
+            ctx.fillStyle = oceanGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cắt theo hình tròn Trái Đất để vẽ các lục địa đơn giản
+            ctx.clip();
+
+            ctx.fillStyle = '#10b981';
+            // Mảng lục địa 1
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.35, -r * 0.25, r * 0.4, r * 0.24, 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            // Mảng lục địa 2
+            ctx.beginPath();
+            ctx.ellipse(r * 0.36, r * 0.22, r * 0.32, r * 0.42, -0.25, 0, Math.PI * 2);
+            ctx.fill();
+            // Mảng lục địa 3
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.12, r * 0.48, r * 0.3, r * 0.18, 0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Chỏm băng ở tâm cực để làm rõ trục quay
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Vạch kinh tuyến mờ giúp quan sát tốc độ tự quay
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < 4; i++) {
+                ctx.rotate(Math.PI / 4);
+                ctx.beginPath();
+                ctx.moveTo(-r, 0);
+                ctx.lineTo(r, 0);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // Vẽ các mũi tên vector lực hấp dẫn của Mặt Trăng tác động lên Trái Đất
+        function drawGravityVectors(cx, cy, earthR, moonAngle, gravityStrength) {
+            if (!state.showVectors) return;
+
+            const dirX = Math.cos(moonAngle);
+            const dirY = Math.sin(moonAngle);
+            const perpX = -dirY;
+            const perpY = dirX;
+
+            const baseLen = 30 * gravityStrength;
+
+            // 1. Phía gần Mặt Trăng nhất -> Lực hấp dẫn MẠNH NHẤT (mũi tên dài nhất)
+            const nearX = cx + dirX * (earthR + 4);
+            const nearY = cy + dirY * (earthR + 4);
+            drawVectorArrow(nearX, nearY, nearX + dirX * (baseLen * 1.5), nearY + dirY * (baseLen * 1.5), '#fbbf24', 2.8);
+
+            // 2. Tâm Trái Đất -> Lực hấp dẫn TRUNG BÌNH
+            drawVectorArrow(cx, cy, cx + dirX * baseLen, cy + dirY * baseLen, '#f59e0b', 2.3);
+
+            // 3. Phía xa Mặt Trăng nhất -> Lực hấp dẫn YẾU NHẤT (mũi tên ngắn nhất)
+            const farX = cx - dirX * (earthR + 4);
+            const farY = cy - dirY * (earthR + 4);
+            drawVectorArrow(farX, farY, farX + dirX * (baseLen * 0.55), farY + dirY * (baseLen * 0.55), '#d97706', 2.0);
+
+            // 4. Hai bên hông -> Lực kéo hướng về tâm Mặt Trăng (ép nước lại)
+            const side1X = cx + perpX * earthR;
+            const side1Y = cy + perpY * earthR;
+            drawVectorArrow(side1X, side1Y, side1X + dirX * (baseLen * 0.95) - perpX * 8, side1Y + dirY * (baseLen * 0.95) - perpY * 8, 'rgba(251, 191, 36, 0.7)', 1.7);
+
+            const side2X = cx - perpX * earthR;
+            const side2Y = cy - perpY * earthR;
+            drawVectorArrow(side2X, side2Y, side2X + dirX * (baseLen * 0.95) + perpX * 8, side2Y + dirY * (baseLen * 0.95) + perpY * 8, 'rgba(251, 191, 36, 0.7)', 1.7);
+        }
+
+        // Vẽ Mặt Trăng
+        function drawMoon(mx, my, r) {
+            ctx.save();
+            ctx.translate(mx, my);
+
+            // Hào quang nhẹ quanh Mặt Trăng
+            const glow = ctx.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 2.1);
+            glow.addColorStop(0, 'rgba(226, 232, 240, 0.22)');
+            glow.addColorStop(1, 'rgba(226, 232, 240, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Đĩa Mặt Trăng
+            const moonGrad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+            moonGrad.addColorStop(0, '#f8fafc');
+            moonGrad.addColorStop(0.7, '#cbd5e1');
+            moonGrad.addColorStop(1, '#64748b');
+            ctx.fillStyle = moonGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Hố thiên thạch đơn giản
+            ctx.fillStyle = 'rgba(100, 116, 139, 0.45)';
+            ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.2, r * 0.22, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(r * 0.28, r * 0.25, r * 0.18, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(r * 0.18, -r * 0.35, r * 0.12, 0, Math.PI * 2); ctx.fill();
+
+            // Viền sáng khi đang kéo
+            if (state.isDragging) {
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Nhãn Mặt Trăng
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 12px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Mặt Trăng', 0, r + 18);
+
+            ctx.restore();
+        }
+
+        // Vòng lặp hoạt họa chính
+        let lastTime = 0;
+        function animate(timestamp) {
+            const dt = lastTime ? Math.min((timestamp - lastTime) / 1000, 0.05) : 0.016;
+            lastTime = timestamp;
+
+            const { w, h, cx, cy, earthR, orbitR, moonR } = getLayoutMetrics();
+
+            // Cập nhật chuyển động
+            if (state.isPlaying) {
+                const earthVel = (Math.PI * 2) / 10 * state.speed;
+                state.earthAngle += earthVel * dt;
+
+                if (!state.isDragging) {
+                    // Mặt Trăng quay chậm hơn Trái Đất
+                    state.moonAngle += (earthVel / 16) * dt;
+                }
+            }
+
+            // Vẽ nền vũ trụ
+            ctx.fillStyle = '#030610';
+            ctx.fillRect(0, 0, w, h);
+
+            // Vẽ sao nền
+            state.stars.forEach(s => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+                ctx.beginPath();
+                ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Vẽ đường quỹ đạo Mặt Trăng
+            ctx.save();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+            ctx.setLineDash([5, 5]);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, orbitR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // Cường độ lực hấp dẫn dựa theo khoảng cách (gần hơn -> lực mạnh hơn)
+            const gravityStrength = Math.pow(200 / state.moonDist, 2.1);
+
+            // 1. Vẽ khối nước thủy triều elip
+            drawTidalWater(cx, cy, earthR, state.moonAngle, gravityStrength);
+
+            // 2. Vẽ Trái Đất tự quay
+            drawEarth(cx, cy, earthR, state.earthAngle);
+
+            // 3. Vẽ các mũi tên lực hấp dẫn
+            drawGravityVectors(cx, cy, earthR, state.moonAngle, gravityStrength);
+
+            // 4. Vẽ Mặt Trăng
+            const mx = cx + Math.cos(state.moonAngle) * orbitR;
+            const my = cy + Math.sin(state.moonAngle) * orbitR;
+            drawMoon(mx, my, moonR);
+
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('resize', resize);
+        window.onload = () => {
+            initStars();
+            resize();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
